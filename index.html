@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTA VI · Leonida — Hartă Minimalistă</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="map" aria-label="Harta interactivă Leonida GTA VI"></div>
+
+  <!-- Floating sidebar toggle (when collapsed or on mobile) -->
+  <button id="sidebar-open-btn" class="fab fab-top-left" type="button" title="Deschide panoul (B)" aria-label="Deschide panoul">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    <span>Locații</span>
+  </button>
+
+  <!-- Minimalist Sidebar -->
+  <aside id="sidebar" class="sidebar" aria-label="Filtre, misiuni și regiuni">
+    <header class="sidebar-header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>GTA VI · LEONIDA</h1>
+          <p id="stats-summary" class="subtitle">Se încarcă…</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="sync-btn" class="icon-btn" type="button" title="Sincronizare GitHub" aria-label="Sincronizare GitHub">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+        </button>
+        <button id="theme-toggle" class="icon-btn" type="button" title="Comută Zi / Noapte (N)" aria-label="Comută Zi / Noapte">
+          <svg id="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg id="icon-moon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button id="regions-toggle" class="icon-btn active" type="button" title="Arată / Ascunde regiunile" aria-label="Arată / Ascunde regiunile">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+        </button>
+        <button id="sidebar-close-btn" class="icon-btn" type="button" title="Ascunde panoul (B)" aria-label="Ascunde panoul">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Search -->
+    <div class="search-wrap">
+      <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="search-input" type="search" placeholder="Caută locații, misiuni, regiuni… (/)" autocomplete="off" spellcheck="false" />
+      <button id="search-clear" class="search-clear hidden" type="button" title="Șterge căutarea" aria-label="Șterge căutarea">×</button>
+    </div>
+
+    <!-- Search Results Overlay inside sidebar -->
+    <div id="search-results" class="search-results hidden"></div>
+
+    <!-- Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="categories" role="tab" aria-selected="true">Categorii</button>
+      <button class="tab" data-tab="missions" role="tab" aria-selected="false">Misiuni</button>
+      <button class="tab" data-tab="regions" role="tab" aria-selected="false">Regiuni</button>
+      <button class="tab" data-tab="progress" role="tab" aria-selected="false">Progres</button>
+    </nav>
+
+    <!-- Quick Filter Bar (Categories tab) -->
+    <div id="quick-actions" class="quick-actions">
+      <button id="btn-show-all" class="chip-btn" type="button">Toate</button>
+      <button id="btn-hide-all" class="chip-btn" type="button">Niciuna</button>
+      <button id="btn-toggle-completed" class="chip-btn" type="button" title="Ascunde elementele bifate">Ascunde bifate</button>
+    </div>
+
+    <!-- Tab Panels -->
+    <div id="tab-categories" class="tab-panel active"></div>
+    <div id="tab-missions" class="tab-panel hidden"></div>
+    <div id="tab-regions" class="tab-panel hidden"></div>
+    <div id="tab-progress" class="tab-panel hidden"></div>
+  </aside>
+
+  <!-- Minimalist Bottom-Right HUD -->
+  <div class="hud-bottom-right">
+    <div class="hud-pill" id="hud-info">
+      <span id="hud-region">Leonida</span>
+      <span class="sep">·</span>
+      <span id="hud-coords" class="mono">0.416, -0.661</span>
+      <span class="sep">·</span>
+      <span id="hud-zoom" class="mono">Z14</span>
+    </div>
+    <div class="hud-controls">
+      <button id="zoom-in" class="hud-btn" type="button" title="Apropie" aria-label="Apropie">+</button>
+      <button id="zoom-out" class="hud-btn" type="button" title="Depărtează" aria-label="Depărtează">−</button>
+      <button id="reset-view" class="hud-btn" type="button" title="Resetează harta" aria-label="Resetează harta">⌂</button>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="./app.js" type="module"></script>
+</body>
+</html>

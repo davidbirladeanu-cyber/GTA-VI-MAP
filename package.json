@@ -1,0 +1,8 @@
+{
+  "name": "gta-vi-leonida-map",
+  "version": "1.0.0",
+  "description": "Minimalist interactive map for Grand Theft Auto VI (Leonida) with all 4,129 locations.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

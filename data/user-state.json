@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "updatedAt": 0,
+  "completedIds": [],
+  "enabledTypes": null,
+  "showEnterable": true,
+  "showStoryMissions": true,
+  "showSideMissions": true,
+  "enabledChapters": [0, 1, 2, 3, 4, 5],
+  "hideCompleted": false,
+  "showRegions": true,
+  "showRegionBorders": true,
+  "hiddenRegions": [],
+  "tileset": "day"
+}
