@@ -10,6 +10,7 @@
   "hideCompleted": false,
   "showRegions": true,
   "showRegionBorders": true,
+  "fogOcean": true,
   "hiddenRegions": [],
   "tileset": "day"
 }

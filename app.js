@@ -95,6 +95,7 @@ const state = {
   hideCompleted: false,
   showRegions: true,
   showRegionBorders: true,
+  fogOcean: true,
   hiddenRegions: new Set(),
   tileset: 'day',
   activeTab: 'categories',
@@ -169,6 +170,7 @@ function serializeUserState() {
     hideCompleted: state.hideCompleted,
     showRegions: state.showRegions,
     showRegionBorders: state.showRegionBorders,
+    fogOcean: state.fogOcean,
     hiddenRegions: [...state.hiddenRegions],
     tileset: state.tileset,
   };
@@ -189,6 +191,7 @@ function applySerializedState(saved) {
   if (typeof saved.hideCompleted === 'boolean') state.hideCompleted = saved.hideCompleted;
   if (typeof saved.showRegions === 'boolean') state.showRegions = saved.showRegions;
   if (typeof saved.showRegionBorders === 'boolean') state.showRegionBorders = saved.showRegionBorders;
+  if (typeof saved.fogOcean === 'boolean') state.fogOcean = saved.fogOcean;
   if (saved.tileset === 'night' || saved.tileset === 'day') state.tileset = saved.tileset;
 }
 
@@ -382,6 +385,78 @@ function normalizePolygonGeometry(geom) {
   return geom;
 }
 
+let leonidaRing = null;
+let regionSpatial = [];
+
+function pointInRing(lng, lat, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    const intersect = ((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi + 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function buildRegionIndex() {
+  regionSpatial = [];
+  leonidaRing = null;
+  for (const r of dataset.regions) {
+    if (!r.geometry || !r.geometry.coordinates || !r.geometry.coordinates.length) continue;
+    const ring = typeof r.geometry.coordinates[0][0] === 'number'
+      ? r.geometry.coordinates
+      : r.geometry.coordinates[0];
+    const depth = getRegionDepth(r);
+    if (depth === 0) {
+      leonidaRing = ring;
+      continue;
+    }
+    let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    for (const [lng, lat] of ring) {
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    regionSpatial.push({ id: r.id, depth, ring, minLng, maxLng, minLat, maxLat });
+  }
+
+  const annotate = (item, fallbackRid) => {
+    const ids = new Set();
+    let cur = fallbackRid ? regionById.get(fallbackRid) : null;
+    while (cur && getRegionDepth(cur) > 0) {
+      ids.add(cur.id);
+      cur = cur.parentId ? regionById.get(cur.parentId) : null;
+    }
+    let inLeonida = leonidaRing ? pointInRing(item.lng, item.lat, leonidaRing) : true;
+    for (const rs of regionSpatial) {
+      if (item.lng >= rs.minLng && item.lng <= rs.maxLng && item.lat >= rs.minLat && item.lat <= rs.maxLat) {
+        if (pointInRing(item.lng, item.lat, rs.ring)) {
+          ids.add(rs.id);
+          if (rs.depth === 1) inLeonida = true;
+        }
+      }
+    }
+    item._inLeonida = inLeonida;
+    item._regionIds = [...ids];
+  };
+
+  for (const m of dataset.markers) annotate(m, m.r);
+  for (const m of missionData.missions) annotate(m, m.regionId);
+  for (const b of enterableData.buildings) annotate(b, b.regionId);
+}
+
+function isPointExplored(item) {
+  if (!item._inLeonida && state.fogOcean) return false;
+  if (item._regionIds) {
+    for (const rid of item._regionIds) {
+      if (state.hiddenRegions.has(rid)) return false;
+    }
+  }
+  return true;
+}
+
 function buildMarkersGeoJSON() {
   return {
     type: 'FeatureCollection',
@@ -396,6 +471,7 @@ function buildMarkersGeoJSON() {
         icon: m.k || '',
         regionId: m.r || 0,
         completed: state.completedIds.has(m.id) ? 1 : 0,
+        explored: isPointExplored(m) ? 1 : 0,
       },
     })),
   };
@@ -422,6 +498,7 @@ function buildMissionsGeoJSON() {
               ? 'mission-missable'
               : 'mission-side',
         completed: state.completedIds.has(m.id) ? 1 : 0,
+        explored: isPointExplored(m) ? 1 : 0,
       },
     })),
   };
@@ -439,8 +516,26 @@ function buildEnterableGeoJSON() {
         near: b.near || '',
         px: b.px,
         completed: state.completedIds.has(b.id) ? 1 : 0,
+        explored: isPointExplored(b) ? 1 : 0,
       },
     })),
+  };
+}
+
+function buildOceanFogGeoJSON() {
+  if (!state.fogOcean || !leonidaRing) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+  // Outer world bbox (CCW) minus Leonida outer boundary (reversed to CW hole)
+  const outer = [[-3, -2], [2, -2], [2, 3], [-3, 3], [-3, -2]];
+  const hole = [...leonidaRing].reverse();
+  return {
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [outer, hole] },
+      properties: {},
+    }],
   };
 }
 
@@ -467,6 +562,7 @@ function buildRegionsGeoJSON() {
   return {
     polygons: { type: 'FeatureCollection', features: polygons },
     labels: { type: 'FeatureCollection', features: labels },
+    oceanFog: buildOceanFogGeoJSON(),
   };
 }
 
@@ -476,15 +572,16 @@ function updateStatsSummary() {
   const totalEnterable = enterableData.buildings.length;
 
   const visibleMarkers = dataset.markers.filter(m =>
-    state.enabledTypes.has(m.t) && (!state.hideCompleted || !state.completedIds.has(m.id))
+    isPointExplored(m) && state.enabledTypes.has(m.t) && (!state.hideCompleted || !state.completedIds.has(m.id))
   ).length;
   const visibleMissions = missionData.missions.filter(m =>
+    isPointExplored(m) &&
     state.enabledChapters.has(m.chapterIndex) &&
     ((m.kind === 'story' && state.showStoryMissions) || (m.kind === 'side' && state.showSideMissions)) &&
     (!state.hideCompleted || !state.completedIds.has(m.id))
   ).length;
   const visibleEnterable = state.showEnterable
-    ? enterableData.buildings.filter(b => !state.hideCompleted || !state.completedIds.has(b.id)).length
+    ? enterableData.buildings.filter(b => isPointExplored(b) && (!state.hideCompleted || !state.completedIds.has(b.id))).length
     : 0;
 
   const done = state.completedIds.size;
@@ -502,10 +599,9 @@ function applyMarkerFilters() {
       ? ['in', ['get', 'typeSlug'], ['literal', enabled]]
       : ['==', ['get', 'typeSlug'], '__none__'];
 
-    const filter = state.hideCompleted
-      ? ['all', typeFilter, ['==', ['get', 'completed'], 0]]
-      : typeFilter;
-    map.setFilter('markers-layer', filter);
+    const parts = [typeFilter, ['==', ['get', 'explored'], 1]];
+    if (state.hideCompleted) parts.push(['==', ['get', 'completed'], 0]);
+    map.setFilter('markers-layer', ['all', ...parts]);
   }
 
   if (map.getLayer('missions-layer')) {
@@ -521,7 +617,7 @@ function applyMarkerFilters() {
       ? ['in', ['get', 'chapterIndex'], ['literal', chapters]]
       : ['==', ['get', 'chapterIndex'], -1];
 
-    const parts = [kindFilter, chFilter];
+    const parts = [kindFilter, chFilter, ['==', ['get', 'explored'], 1]];
     if (state.hideCompleted) parts.push(['==', ['get', 'completed'], 0]);
     map.setFilter('missions-layer', ['all', ...parts]);
   }
@@ -531,10 +627,9 @@ function applyMarkerFilters() {
       map.setLayoutProperty('enterable-layer', 'visibility', 'none');
     } else {
       map.setLayoutProperty('enterable-layer', 'visibility', 'visible');
-      map.setFilter(
-        'enterable-layer',
-        state.hideCompleted ? ['==', ['get', 'completed'], 0] : ['!=', ['get', 'id'], '']
-      );
+      const parts = [['==', ['get', 'explored'], 1]];
+      if (state.hideCompleted) parts.push(['==', ['get', 'completed'], 0]);
+      map.setFilter('enterable-layer', ['all', ...parts]);
     }
   }
 
@@ -557,8 +652,10 @@ function refreshRegionsSource() {
   const regionGeo = buildRegionsGeoJSON();
   const polySrc = map.getSource('regions-polygons');
   const lblSrc = map.getSource('regions-labels');
+  const oceanSrc = map.getSource('fog-ocean');
   if (polySrc) polySrc.setData(regionGeo.polygons);
   if (lblSrc) lblSrc.setData(regionGeo.labels);
+  if (oceanSrc) oceanSrc.setData(regionGeo.oceanFog);
 }
 
 function updateRegionVisibility() {
@@ -861,6 +958,7 @@ function renderRegionsTab() {
     <div class="panel-toolbar">
       <button id="reg-toggle-master" class="chip-btn ${state.showRegions ? 'active-cyan' : ''}" type="button">Etichete regiuni</button>
       <button id="reg-toggle-borders" class="chip-btn ${state.showRegionBorders ? 'active' : ''}" type="button">Granițe</button>
+      <button id="reg-toggle-ocean" class="chip-btn ${state.fogOcean ? 'active-cyan' : ''}" type="button">Ocean neexplorat</button>
       <button id="reg-show-all" class="chip-btn" type="button">Arată toate</button>
       <button id="reg-hide-all" class="chip-btn" type="button">Ascunde toate</button>
     </div>
@@ -1324,14 +1422,34 @@ function switchTab(tabName) {
   }
 }
 
+function unhideRegionCleanly(id) {
+  const r = regionById.get(id);
+  if (!r) return;
+  const depth = getRegionDepth(r);
+  state.hiddenRegions.delete(id);
+  if (depth === 1) {
+    for (const sub of dataset.regions) {
+      if (sub.parentId === id) state.hiddenRegions.delete(sub.id);
+    }
+  } else if (depth >= 2 && r.parentId && state.hiddenRegions.has(r.parentId)) {
+    const parentId = r.parentId;
+    state.hiddenRegions.delete(parentId);
+    for (const sib of dataset.regions) {
+      if (sib.parentId === parentId && sib.id !== id) {
+        state.hiddenRegions.add(sib.id);
+      }
+    }
+  }
+}
+
 function focusRegionOnMap(regionId) {
   const r = regionById.get(regionId);
   if (!r || !map) return;
   if (isRegionEffectivelyHidden(r)) {
-    state.hiddenRegions.delete(r.id);
-    if (r.parentId) state.hiddenRegions.delete(r.parentId);
+    unhideRegionCleanly(r.id);
     saveState();
     refreshRegionsSource();
+    refreshMarkersSource();
     updateRegionVisibility();
     renderRegionsTab();
   }
@@ -1666,22 +1784,33 @@ function bindEvents() {
       renderRegionsTab();
       return;
     }
+    if (e.target.id === 'reg-toggle-ocean') {
+      state.fogOcean = !state.fogOcean;
+      saveState();
+      refreshRegionsSource();
+      refreshMarkersSource();
+      renderRegionsTab();
+      return;
+    }
     if (e.target.id === 'reg-show-all') {
       state.hiddenRegions.clear();
       state.showRegions = true;
       state.showRegionBorders = true;
       saveState();
       refreshRegionsSource();
+      refreshMarkersSource();
       updateRegionVisibility();
       renderRegionsTab();
       return;
     }
     if (e.target.id === 'reg-hide-all') {
+      state.hiddenRegions.clear();
       for (const r of dataset.regions) {
-        if (getRegionDepth(r) > 0) state.hiddenRegions.add(r.id);
+        if (getRegionDepth(r) === 1) state.hiddenRegions.add(r.id);
       }
       saveState();
       refreshRegionsSource();
+      refreshMarkersSource();
       updateRegionVisibility();
       renderRegionsTab();
       return;
@@ -1691,10 +1820,12 @@ function bindEvents() {
     if (toggleReg) {
       e.stopPropagation();
       const id = Number(toggleReg.dataset.toggleRegion);
-      if (state.hiddenRegions.has(id)) state.hiddenRegions.delete(id);
+      const r = regionById.get(id);
+      if (r && isRegionEffectivelyHidden(r)) unhideRegionCleanly(id);
       else state.hiddenRegions.add(id);
       saveState();
       refreshRegionsSource();
+      refreshMarkersSource();
       updateRegionVisibility();
       renderRegionsTab();
       return;
@@ -1826,6 +1957,7 @@ async function init() {
   for (const b of enterableData.buildings) enterableById.set(b.id, b);
 
   allLeafSlugs = dataset.types.filter(t => t.parent !== null).map(t => t.slug);
+  buildRegionIndex();
   loadLocalState();
 
   // Hydrate from repo data/user-state.json if newer than localStorage
@@ -1901,6 +2033,10 @@ async function init() {
           type: 'geojson',
           data: regionGeo.labels,
         },
+        'fog-ocean': {
+          type: 'geojson',
+          data: regionGeo.oceanFog,
+        },
         enterable: {
           type: 'geojson',
           data: buildEnterableGeoJSON(),
@@ -1926,6 +2062,25 @@ async function init() {
           type: 'raster',
           source: 'tiles-night-src',
           layout: { visibility: state.tileset === 'night' ? 'visible' : 'none' },
+        },
+        {
+          id: 'fog-ocean',
+          type: 'fill',
+          source: 'fog-ocean',
+          paint: {
+            'fill-color': '#2e91b0',
+            'fill-opacity': 1,
+          },
+        },
+        {
+          id: 'fog-regions',
+          type: 'fill',
+          source: 'regions-polygons',
+          filter: ['==', ['get', 'hidden'], 1],
+          paint: {
+            'fill-color': '#2e91b0',
+            'fill-opacity': 1,
+          },
         },
         {
           id: 'regions-line-county',
