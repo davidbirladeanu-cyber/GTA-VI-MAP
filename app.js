@@ -1109,14 +1109,10 @@ function openMarkerPopup(marker, fly = false) {
     <div class="popup-meta">
       ${escapeHtml(t ? t.name : 'Locație')}${region ? ` · ${escapeHtml(region.title)}` : ''}
     </div>
-    <div class="popup-coords mono">
-      ${marker.lat.toFixed(5)}, ${marker.lng.toFixed(5)}
-    </div>
     <div class="popup-actions">
       <button class="popup-btn ${isDone ? 'done' : ''}" data-action="toggle-done" type="button">
         ${isDone ? '✓ Găsit' : 'Marchează găsit'}
       </button>
-      <button class="popup-btn" data-action="copy-link" type="button">Copiază link</button>
     </div>
   `;
 
@@ -1129,17 +1125,6 @@ function openMarkerPopup(marker, fly = false) {
     const nowDone = state.completedIds.has(marker.id);
     e.currentTarget.classList.toggle('done', nowDone);
     e.currentTarget.textContent = nowDone ? '✓ Găsit' : 'Marchează găsit';
-  });
-
-  el.querySelector('[data-action="copy-link"]').addEventListener('click', async () => {
-    const url = `${location.origin}${location.pathname}?marker=${encodeURIComponent(marker.id)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Link copiat în clipboard');
-    } catch {
-      history.replaceState(null, '', `?marker=${encodeURIComponent(marker.id)}`);
-      showToast('Link actualizat în bara de adresă');
-    }
   });
 
   activePopup = new maplibregl.Popup({ offset: 14, closeOnClick: true })
@@ -1170,14 +1155,10 @@ function openEnterablePopup(b, fly = false) {
     <div class="popup-meta">
       Regiune: ${escapeHtml(b.region)} · Suprafață amprentă: ${b.px} px² (Z14)
     </div>
-    <div class="popup-coords mono">
-      ${b.lat.toFixed(5)}, ${b.lng.toFixed(5)}
-    </div>
     <div class="popup-actions">
       <button class="popup-btn ${isDone ? 'done' : ''}" data-action="toggle-done" type="button">
         ${isDone ? '✓ Verificată' : 'Marchează verificată'}
       </button>
-      <button class="popup-btn" data-action="copy-link" type="button">Copiază link</button>
     </div>
   `;
 
@@ -1190,17 +1171,6 @@ function openEnterablePopup(b, fly = false) {
     const nowDone = state.completedIds.has(b.id);
     e.currentTarget.classList.toggle('done', nowDone);
     e.currentTarget.textContent = nowDone ? '✓ Verificată' : 'Marchează verificată';
-  });
-
-  el.querySelector('[data-action="copy-link"]').addEventListener('click', async () => {
-    const url = `${location.origin}${location.pathname}?building=${encodeURIComponent(b.id)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Link clădire copiat');
-    } catch {
-      history.replaceState(null, '', `?building=${encodeURIComponent(b.id)}`);
-      showToast('Link actualizat în bara de adresă');
-    }
   });
 
   activePopup = new maplibregl.Popup({ offset: 14, closeOnClick: true })
@@ -1237,18 +1207,10 @@ function openMissionPopup(m, fly = false) {
       ${escapeHtml(m.chapter)}${m.protagonist ? ` · ${escapeHtml(m.protagonist)}` : ''}${m.giver ? ` · from ${escapeHtml(m.giver)}` : ''}
     </div>
     ${m.desc ? `<div class="popup-desc">${escapeHtml(m.desc)}</div>` : ''}
-    <div class="popup-coords mono">
-      ${escapeHtml(m.place)} (${m.lat.toFixed(4)}, ${m.lng.toFixed(4)})
-    </div>
-    <div class="popup-links">
-      ${m.gtabaseUrl ? `<a href="${escapeHtml(m.gtabaseUrl)}" target="_blank" rel="noopener">GTABase ↗</a>` : ''}
-      ${m.gta6bugsUrl ? `<a href="${escapeHtml(m.gta6bugsUrl)}" target="_blank" rel="noopener">GTA6Bugs Walkthrough ↗</a>` : ''}
-    </div>
     <div class="popup-actions">
       <button class="popup-btn ${isDone ? 'done' : ''}" data-action="toggle-done" type="button">
         ${isDone ? '✓ Completată' : 'Marchează completată'}
       </button>
-      <button class="popup-btn" data-action="copy-link" type="button">Copiază link</button>
     </div>
   `;
 
@@ -1262,17 +1224,6 @@ function openMissionPopup(m, fly = false) {
     const nowDone = state.completedIds.has(m.id);
     e.currentTarget.classList.toggle('done', nowDone);
     e.currentTarget.textContent = nowDone ? '✓ Completată' : 'Marchează completată';
-  });
-
-  el.querySelector('[data-action="copy-link"]').addEventListener('click', async () => {
-    const url = `${location.origin}${location.pathname}?mission=${encodeURIComponent(m.id)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Link misiune copiat');
-    } catch {
-      history.replaceState(null, '', `?mission=${encodeURIComponent(m.id)}`);
-      showToast('Link actualizat în bara de adresă');
-    }
   });
 
   activePopup = new maplibregl.Popup({ offset: 14, closeOnClick: true })
