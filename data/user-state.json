@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": 1796686403306,
+  "updatedAt": 1796687721409,
   "completedIds": [
     "m_1_prologue",
     "m_2_gone-fishing",
@@ -106,8 +106,7 @@
     5633,
     5634,
     5635,
-    5636,
-    5999
+    5636
   ],
   "tileset": "day"
 }
