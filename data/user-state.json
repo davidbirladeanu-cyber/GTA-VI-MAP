@@ -2,6 +2,7 @@
   "version": 1,
   "updatedAt": 0,
   "completedIds": [],
+  "completionCounts": {},
   "enabledTypes": null,
   "showEnterable": true,
   "showStoryMissions": true,

@@ -1081,6 +1081,107 @@ html, body {
   color: var(--accent);
 }
 
+/* 100% Completion Checklist */
+.pct-section {
+  margin-bottom: 12px;
+}
+
+.pct-row {
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  margin-bottom: 6px;
+}
+
+.pct-row.complete {
+  border-color: rgba(52, 211, 153, 0.32);
+  background: rgba(52, 211, 153, 0.06);
+}
+
+.pct-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.pct-name {
+  flex: 1;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pct-name:hover {
+  color: var(--cyan);
+}
+
+.pct-weight {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  color: var(--amber);
+}
+
+.pct-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.pct-row-bottom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pct-mini-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.pct-mini-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
+}
+
+.pct-row.complete .pct-mini-fill {
+  background: var(--green);
+}
+
+.pct-ctrl-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.pct-ctrl-btn:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.pct-ctrl-btn.done {
+  color: var(--green);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
 /* Bottom-right HUD */
 .hud-bottom-right {
   position: fixed;
@@ -1205,14 +1306,32 @@ html, body {
   margin-bottom: 8px;
 }
 
-.popup-actions {
-  display: flex;
-  margin-top: 10px;
+.popup-coords {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
 }
 
-.popup-actions .popup-btn {
-  width: 100%;
-  padding: 8px 12px;
+.popup-links {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 11px;
+}
+
+.popup-links a {
+  color: var(--cyan);
+  text-decoration: none;
+}
+
+.popup-links a:hover {
+  text-decoration: underline;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .popup-btn {

@@ -91,6 +91,7 @@ const state = {
   missionFilter: 'all',
   expandedChapters: new Set(),
   completedIds: new Set(),
+  completionCounts: {},
   expandedParents: new Set(),
   hideCompleted: false,
   showRegions: true,
@@ -162,6 +163,7 @@ function serializeUserState() {
     version: 1,
     updatedAt: state.updatedAt,
     completedIds: [...state.completedIds],
+    completionCounts: state.completionCounts,
     enabledTypes: allOn ? null : [...state.enabledTypes],
     showEnterable: state.showEnterable,
     showStoryMissions: state.showStoryMissions,
@@ -183,6 +185,9 @@ function applySerializedState(saved) {
   else if (saved.enabledTypes === null) state.enabledTypes = new Set(allLeafSlugs);
 
   if (Array.isArray(saved.completedIds)) state.completedIds = new Set(saved.completedIds);
+  if (saved.completionCounts && typeof saved.completionCounts === 'object') {
+    state.completionCounts = { ...saved.completionCounts };
+  }
   if (Array.isArray(saved.hiddenRegions)) state.hiddenRegions = new Set(saved.hiddenRegions);
   if (Array.isArray(saved.enabledChapters)) state.enabledChapters = new Set(saved.enabledChapters);
   if (typeof saved.showEnterable === 'boolean') state.showEnterable = saved.showEnterable;
@@ -542,21 +547,38 @@ function buildOceanFogGeoJSON() {
 function buildRegionsGeoJSON() {
   const polygons = [];
   const labels = [];
+  const childrenByCounty = new Map();
+  for (const r of dataset.regions) {
+    if (getRegionDepth(r) === 2 && r.parentId) {
+      if (!childrenByCounty.has(r.parentId)) childrenByCounty.set(r.parentId, []);
+      childrenByCounty.get(r.parentId).push(r);
+    }
+  }
+
   for (const r of dataset.regions) {
     const depth = getRegionDepth(r);
     if (depth === 0) continue;
     const hidden = isRegionEffectivelyHidden(r) ? 1 : 0;
+    let anyChildHidden = 0;
+    let allChildrenHidden = 0;
+    if (depth === 1) {
+      const subs = childrenByCounty.get(r.id) || [];
+      if (subs.length > 0) {
+        anyChildHidden = subs.some(s => isRegionEffectivelyHidden(s)) ? 1 : 0;
+        allChildrenHidden = subs.every(s => isRegionEffectivelyHidden(s)) ? 1 : 0;
+      }
+    }
     if (r.geometry) {
       polygons.push({
         type: 'Feature',
         geometry: normalizePolygonGeometry(r.geometry),
-        properties: { id: r.id, title: r.title, depth, hidden },
+        properties: { id: r.id, title: r.title, depth, hidden, anyChildHidden, allChildrenHidden },
       });
     }
     labels.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
-      properties: { id: r.id, title: depth === 1 ? r.title.toUpperCase() : r.title, depth, hidden },
+      properties: { id: r.id, title: depth === 1 ? r.title.toUpperCase() : r.title, depth, hidden, anyChildHidden, allChildrenHidden },
     });
   }
   return {
@@ -996,6 +1018,123 @@ function renderRegionsTab() {
   els.tabPanels.regions.innerHTML = toolbar + body;
 }
 
+const COMPLETION_100_SECTIONS = [
+  {
+    id: 'story_tasks',
+    title: 'Story & Tasks (77%)',
+    items: [
+      { id: 'story', name: 'Story Completion', target: 109, weight: 50, autoKind: 'story', desc: 'Complete all 109 main story missions' },
+      { id: 'optional', name: 'Optional Missions', target: 79, weight: 6, autoKind: 'side', desc: 'Complete all Optional / Side Missions' },
+      { id: 'illegal_ops', name: 'Illegal Operations', target: 39, weight: 3, autoTypes: ['29133', '29134', '29135', '29136', '29137', '29138', '29139', '29140', '29141'] },
+      { id: 'bank_rob', name: 'Bank Robberies', target: 22, weight: 2, autoTypes: ['29022', '29023'] },
+      { id: 'payday', name: 'Payday Loan Jobs', target: 7, weight: 2, autoTypes: ['29024'] },
+      { id: 'smash_grab', name: "Smash 'n' Grabs", target: 34, weight: 2, autoTypes: ['29025', '29026', '29027'] },
+      { id: 'stick_ups', name: 'Stick Ups', target: 100, weight: 2, autoTypes: ['29051', '29052', '29054'] },
+      { id: 'narcotics_fenced', name: 'Narcotics Fenced', target: 100000, weight: 2, isCurrency: true, step: 10000 },
+      { id: 'jewelry_fenced', name: 'Jewelry Fenced', target: 100000, weight: 2, isCurrency: true, step: 10000 },
+      { id: 'bills_fenced', name: 'Marked Bills Fenced', target: 100000, weight: 2, isCurrency: true, step: 10000 },
+      { id: 'vaults', name: 'Vaults Hit', target: 8, weight: 2, autoTypes: ['29023'] },
+      { id: 'vehicles_fenced', name: 'Vehicles Fenced', target: 200000, weight: 2, isCurrency: true, step: 20000 },
+    ],
+  },
+  {
+    id: 'exploration_activities',
+    title: 'Exploration & Activities (20%)',
+    items: [
+      { id: 'kenton_sets', name: 'Kenton Sets', target: 5, weight: 1, autoTypes: ['29148'], step: 1 },
+      { id: 'card_sets', name: 'Collectible Card Sets', target: 15, weight: 1, autoCardSets: ['29167', '29168', '29169', '29170', '29171', '29172', '29173', '29174', '29175', '29176', '29177', '29178', '29112', '29113', '29114', '29179', '29180', '29181'], step: 1 },
+      { id: 'waink', name: 'WAiNK Locations Scanned', target: 100, weight: 1, autoTypes: ['29065', '29066', '29067', '29152', '29153'], step: 5 },
+      { id: 'underwater', name: 'Underwater Discoveries', target: 33, weight: 1, autoTypes: ['29150'], step: 1 },
+      { id: 'magazines', name: 'Magazines', target: 30, weight: 1, autoTypes: ['29120'], step: 1 },
+      { id: 'meditation', name: 'Meditation Spots', target: 15, weight: 1, autoTypes: ['29196'], step: 1 },
+      { id: 'flamingos', name: 'Cocaine Flamingos Destroyed', target: 100, weight: 1, autoTypes: ['29182'], step: 5 },
+      { id: 'playlists', name: 'Unique Playlists', target: 2, weight: 1, autoTypes: ['29143'], step: 1 },
+      { id: 'styles', name: 'Discovered Styles', target: 70, weight: 1, autoTypes: ['29042', '29043', '29044', '29045', '29046', '29047', '29048', '29049', '29050', '29183', '29244', '29245', '29246', '29185'], step: 5 },
+      { id: 'races_won', name: 'Unique Races Won', target: 30, weight: 1, autoTypes: ['29086', '29087', '29088', '29089', '29090', '29091'], step: 1 },
+      { id: 'race_gold', name: 'Race Challenge Gold Medals', target: 10, weight: 1, autoTypes: ['29085'], step: 1 },
+      { id: 'shooting_gold', name: 'Shooting Range Gold Medals', target: 42, weight: 1, autoTypes: ['29017'], step: 2 },
+      { id: 'arcade', name: 'Arcade Games Completed', target: 4, weight: 1, autoTypes: ['29028'], step: 1 },
+      { id: 'pool', name: 'Pool Opponents Defeated', target: 5, weight: 1, autoTypes: ['29061'], step: 1 },
+      { id: 'golf', name: 'Golf Locations Played', target: 2, weight: 1, autoTypes: ['29013'], step: 1 },
+      { id: 'basketball', name: 'Basketball Hoops', target: 90, weight: 1, autoTypes: ['29011'], step: 5 },
+      { id: 'topfun', name: 'Top Fun Drone Time Trials', target: 42, weight: 1, autoTypes: ['29142'], step: 2 },
+      { id: 'stunts', name: 'Stunts', target: 300, weight: 1, autoTypes: ['29019', '29057', '29059', '29060'], step: 10 },
+      { id: 'challenges', name: 'Challenges', target: 70, weight: 1, step: 5 },
+      { id: 'bret_decks', name: "Bret's Target Decks", target: 15, weight: 1, step: 1 },
+    ],
+  },
+  {
+    id: 'discoveries',
+    title: 'Discoveries (3%)',
+    items: [
+      { id: 'vehicles_disc', name: 'Vehicles Discovered', target: 200, weight: 1, step: 10 },
+      { id: 'weapons_disc', name: 'Weapons Discovered', target: 50, weight: 1, step: 5 },
+      { id: 'animals_disc', name: 'Animals Discovered', target: 100, weight: 1, step: 10 },
+    ],
+  },
+];
+
+const COMPLETION_100_MAP = new Map(
+  COMPLETION_100_SECTIONS.flatMap(sec => sec.items.map(item => [item.id, item]))
+);
+
+function getAuto100ItemCount(item, byType, doneStory, doneSide) {
+  if (item.autoKind === 'story') return doneStory;
+  if (item.autoKind === 'side') return doneSide;
+  if (item.autoCardSets) {
+    let setsDone = 0;
+    for (const slug of item.autoCardSets) {
+      const t = typeBySlug.get(slug);
+      if (t && t.count > 0 && (byType.get(slug) || 0) >= t.count) setsDone++;
+    }
+    return setsDone;
+  }
+  if (item.autoTypes) {
+    let sum = 0;
+    for (const slug of item.autoTypes) sum += (byType.get(slug) || 0);
+    return sum;
+  }
+  return 0;
+}
+
+function format100Value(item, val) {
+  if (item.isCurrency) return `$${val.toLocaleString('en-US')}`;
+  return val.toLocaleString('ro-RO');
+}
+
+function compute100Summary() {
+  const byType = new Map();
+  for (const m of dataset.markers) {
+    if (state.completedIds.has(m.id)) {
+      byType.set(m.t, (byType.get(m.t) || 0) + 1);
+    }
+  }
+  const doneStory = missionData.missions.filter(m => m.storyNumber && state.completedIds.has(m.id)).length;
+  const doneSide = missionData.missions.filter(m => m.kind === 'side' && state.completedIds.has(m.id)).length;
+
+  let totalPct = 0;
+  let completedCount = 0;
+  const sections = COMPLETION_100_SECTIONS.map(sec => {
+    let secPct = 0;
+    const rows = sec.items.map(item => {
+      const autoVal = getAuto100ItemCount(item, byType, doneStory, doneSide);
+      const hasManual = Object.prototype.hasOwnProperty.call(state.completionCounts, item.id);
+      const rawVal = hasManual ? Number(state.completionCounts[item.id]) || 0 : autoVal;
+      const val = Math.max(0, Math.min(item.target, rawVal));
+      const ratio = item.target > 0 ? Math.min(1, val / item.target) : 0;
+      const earnedPct = ratio * item.weight;
+      secPct += earnedPct;
+      totalPct += earnedPct;
+      const isComplete = val >= item.target;
+      if (isComplete) completedCount++;
+      return { item, val, autoVal, ratio, earnedPct, isComplete };
+    });
+    return { ...sec, secPct, rows };
+  });
+
+  return { totalPct, completedCount, totalItems: COMPLETION_100_MAP.size, byType, doneStory, doneSide, sections };
+}
+
 function renderProgressTab() {
   const totalMarkers = dataset.markers.length;
   const totalMissions = missionData.missions.length;
@@ -1008,20 +1147,75 @@ function renderProgressTab() {
   const mPct = totalMissions ? ((doneMissions / totalMissions) * 100).toFixed(1) : '0.0';
   const bPct = totalEnterable ? ((doneBuildings / totalEnterable) * 100).toFixed(1) : '0.0';
 
-  const byType = new Map();
-  for (const m of dataset.markers) {
-    if (state.completedIds.has(m.id)) {
-      byType.set(m.t, (byType.get(m.t) || 0) + 1);
-    }
-  }
-
-  const rows = dataset.types
-    .filter(t => t.parent && t.count > 0)
-    .map(t => ({ ...t, done: byType.get(t.slug) || 0 }))
-    .sort((a, b) => (b.done / b.count) - (a.done / a.count) || b.count - a.count)
-    .slice(0, 28);
+  const summary100 = compute100Summary();
+  const pct100 = summary100.totalPct.toFixed(1);
 
   els.tabPanels.progress.innerHTML = `
+    <div class="progress-card">
+      <div class="progress-header">
+        <strong>GTA VI · 100% Completion</strong>
+        <span class="mono" style="color:var(--green);font-size:14px;font-weight:700">${pct100}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${Math.min(100, summary100.totalPct).toFixed(2)}%;background:linear-gradient(90deg,var(--teal),var(--green))"></div>
+      </div>
+      <div class="progress-header" style="margin-top:8px;margin-bottom:0;">
+        <span style="font-size:11px;color:var(--text-muted)">${summary100.completedCount} / ${summary100.totalItems} cerințe IGN completate</span>
+        <span class="mono" style="font-size:10.5px;color:var(--text-dim)">Story + Side auto-tracked</span>
+      </div>
+    </div>
+
+    ${summary100.sections.map(sec => `
+      <div class="pct-section">
+        <div class="section-label">${escapeHtml(sec.title)} · ${sec.secPct.toFixed(1)}%</div>
+        ${sec.rows.map(({ item, val, ratio, isComplete }) => `
+          <div class="pct-row ${isComplete ? 'complete' : ''}" data-pct-row="${item.id}">
+            <div class="pct-row-top">
+              <span class="pct-name">${isComplete ? '✓ ' : ''}${escapeHtml(item.name)}</span>
+              <span class="pct-weight">+${item.weight}%</span>
+              <span class="pct-val">${format100Value(item, val)} / ${format100Value(item, item.target)}</span>
+            </div>
+            <div class="pct-row-bottom">
+              <div class="pct-mini-bar">
+                <div class="pct-mini-fill" style="width:${(ratio * 100).toFixed(1)}%"></div>
+              </div>
+              <button class="pct-ctrl-btn" type="button" data-pct-id="${item.id}" data-pct-delta="${-(item.step || 1)}" title="Scade">−</button>
+              <button class="pct-ctrl-btn" type="button" data-pct-id="${item.id}" data-pct-delta="${item.step || 1}" title="Adaugă">+</button>
+              <button class="pct-ctrl-btn ${isComplete ? 'done' : ''}" type="button" data-pct-id="${item.id}" data-pct-max="1" title="${isComplete ? 'Resetează la 0' : 'Marchează 100%'}">${isComplete ? '0' : 'Max'}</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `).join('')}
+
+    <div class="progress-card">
+      <div class="progress-header">
+        <strong>Hartă total: ${done.toLocaleString('ro-RO')} / ${total.toLocaleString('ro-RO')}</strong>
+        <span class="mono" style="color:var(--cyan)">${pct}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${pct}%"></div>
+      </div>
+      <div class="progress-header" style="margin-top:10px;margin-bottom:6px;">
+        <span style="font-size:12px;color:var(--text-muted)">Misiuni: ${doneMissions} / ${totalMissions}</span>
+        <span class="mono" style="font-size:11px;color:var(--amber)">${mPct}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${mPct}%;background:linear-gradient(90deg,var(--amber),var(--accent))"></div>
+      </div>
+      <div class="progress-header" style="margin-top:10px;margin-bottom:6px;">
+        <span style="font-size:12px;color:var(--text-muted)">Clădiri Enterable verificate: ${doneBuildings} / ${totalEnterable}</span>
+        <span class="mono" style="font-size:11px;color:var(--teal)">${bPct}%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${bPct}%;background:linear-gradient(90deg,var(--teal),var(--green))"></div>
+      </div>
+      <div class="progress-actions">
+        <button id="btn-export-progress" class="popup-btn" type="button">Copiază backup JSON</button>
+        <button id="btn-reset-progress" class="popup-btn" type="button">Resetează</button>
+      </div>
+    </div>
+
     <div class="sync-card">
       <div class="sync-head">
         <strong>Sincronizare GitHub</strong>
@@ -1050,43 +1244,18 @@ function renderProgressTab() {
         <button id="btn-gh-pull" class="popup-btn" type="button">Încarcă din GitHub</button>
       </div>
     </div>
-
-    <div class="progress-card">
-      <div class="progress-header">
-        <strong>Total: ${done.toLocaleString('ro-RO')} / ${total.toLocaleString('ro-RO')}</strong>
-        <span class="mono" style="color:var(--cyan)">${pct}%</span>
-      </div>
-      <div class="progress-bar-track">
-        <div class="progress-bar-fill" style="width:${pct}%"></div>
-      </div>
-      <div class="progress-header" style="margin-top:10px;margin-bottom:6px;">
-        <span style="font-size:12px;color:var(--text-muted)">Misiuni: ${doneMissions} / ${totalMissions}</span>
-        <span class="mono" style="font-size:11px;color:var(--amber)">${mPct}%</span>
-      </div>
-      <div class="progress-bar-track">
-        <div class="progress-bar-fill" style="width:${mPct}%;background:linear-gradient(90deg,var(--amber),var(--accent))"></div>
-      </div>
-      <div class="progress-header" style="margin-top:10px;margin-bottom:6px;">
-        <span style="font-size:12px;color:var(--text-muted)">Clădiri Enterable verificate: ${doneBuildings} / ${totalEnterable}</span>
-        <span class="mono" style="font-size:11px;color:var(--teal)">${bPct}%</span>
-      </div>
-      <div class="progress-bar-track">
-        <div class="progress-bar-fill" style="width:${bPct}%;background:linear-gradient(90deg,var(--teal),var(--green))"></div>
-      </div>
-      <div class="progress-actions">
-        <button id="btn-export-progress" class="popup-btn" type="button">Copiază backup JSON</button>
-        <button id="btn-reset-progress" class="popup-btn" type="button">Resetează</button>
-      </div>
-    </div>
-    <div class="section-label">Top categorii locații</div>
-    ${rows.map(r => `
-      <div class="progress-list-item" data-isolate="${r.slug}">
-        <span class="sprite-icon" style="${spriteStyle(r.iconKey, 20)}"></span>
-        <span class="type-name">${escapeHtml(r.name)}</span>
-        <span class="type-count">${r.done}/${r.count}</span>
-      </div>
-    `).join('')}
   `;
+}
+
+function copyDeepLink(paramName, paramValue) {
+  const url = `${location.origin}${location.pathname}?${paramName}=${encodeURIComponent(paramValue)}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url)
+      .then(() => showToast('Link copiat în clipboard'))
+      .catch(() => showToast('Nu s-a putut copia linkul'));
+  } else {
+    showToast('Clipboard indisponibil');
+  }
 }
 
 function openMarkerPopup(marker, fly = false) {
@@ -1109,10 +1278,15 @@ function openMarkerPopup(marker, fly = false) {
     <div class="popup-meta">
       ${escapeHtml(t ? t.name : 'Locație')}${region ? ` · ${escapeHtml(region.title)}` : ''}
     </div>
+    <div class="popup-coords mono">${marker.lat.toFixed(5)}, ${marker.lng.toFixed(5)}</div>
+    <div class="popup-links">
+      <a href="https://www.ign.com/maps/gta-6/leonida" target="_blank" rel="noopener">IGN Leonida Map ↗</a>
+    </div>
     <div class="popup-actions">
       <button class="popup-btn ${isDone ? 'done' : ''}" data-action="toggle-done" type="button">
         ${isDone ? '✓ Găsit' : 'Marchează găsit'}
       </button>
+      <button class="popup-btn" data-action="copy-link" type="button">Copiază link</button>
     </div>
   `;
 
@@ -1125,6 +1299,10 @@ function openMarkerPopup(marker, fly = false) {
     const nowDone = state.completedIds.has(marker.id);
     e.currentTarget.classList.toggle('done', nowDone);
     e.currentTarget.textContent = nowDone ? '✓ Găsit' : 'Marchează găsit';
+  });
+
+  el.querySelector('[data-action="copy-link"]').addEventListener('click', () => {
+    copyDeepLink('marker', marker.id);
   });
 
   activePopup = new maplibregl.Popup({ offset: 14, closeOnClick: true })
@@ -1155,10 +1333,15 @@ function openEnterablePopup(b, fly = false) {
     <div class="popup-meta">
       Regiune: ${escapeHtml(b.region)} · Suprafață amprentă: ${b.px} px² (Z14)
     </div>
+    <div class="popup-coords mono">${b.lat.toFixed(5)}, ${b.lng.toFixed(5)}</div>
+    <div class="popup-links">
+      <a href="https://www.ign.com/maps/gta-6/leonida" target="_blank" rel="noopener">IGN Leonida Map ↗</a>
+    </div>
     <div class="popup-actions">
       <button class="popup-btn ${isDone ? 'done' : ''}" data-action="toggle-done" type="button">
         ${isDone ? '✓ Verificată' : 'Marchează verificată'}
       </button>
+      <button class="popup-btn" data-action="copy-link" type="button">Copiază link</button>
     </div>
   `;
 
@@ -1171,6 +1354,10 @@ function openEnterablePopup(b, fly = false) {
     const nowDone = state.completedIds.has(b.id);
     e.currentTarget.classList.toggle('done', nowDone);
     e.currentTarget.textContent = nowDone ? '✓ Verificată' : 'Marchează verificată';
+  });
+
+  el.querySelector('[data-action="copy-link"]').addEventListener('click', () => {
+    copyDeepLink('building', b.id);
   });
 
   activePopup = new maplibregl.Popup({ offset: 14, closeOnClick: true })
@@ -1191,6 +1378,10 @@ function openMissionPopup(m, fly = false) {
   const dotSym = m.kind === 'story' ? '★' : '◆';
   const orderText = m.storyNumber ? `Misiunea #${m.storyNumber}` : 'Side Mission';
 
+  const links = [];
+  if (m.gtabaseUrl) links.push(`<a href="${escapeHtml(m.gtabaseUrl)}" target="_blank" rel="noopener">GTABase ↗</a>`);
+  if (m.gta6bugsUrl) links.push(`<a href="${escapeHtml(m.gta6bugsUrl)}" target="_blank" rel="noopener">GTA6Bugs ↗</a>`);
+
   const el = document.createElement('div');
   el.innerHTML = `
     <div class="popup-head">
@@ -1207,10 +1398,13 @@ function openMissionPopup(m, fly = false) {
       ${escapeHtml(m.chapter)}${m.protagonist ? ` · ${escapeHtml(m.protagonist)}` : ''}${m.giver ? ` · from ${escapeHtml(m.giver)}` : ''}
     </div>
     ${m.desc ? `<div class="popup-desc">${escapeHtml(m.desc)}</div>` : ''}
+    <div class="popup-coords mono">${m.lat.toFixed(5)}, ${m.lng.toFixed(5)}</div>
+    ${links.length ? `<div class="popup-links">${links.join('')}</div>` : ''}
     <div class="popup-actions">
       <button class="popup-btn ${isDone ? 'done' : ''}" data-action="toggle-done" type="button">
         ${isDone ? '✓ Completată' : 'Marchează completată'}
       </button>
+      <button class="popup-btn" data-action="copy-link" type="button">Copiază link</button>
     </div>
   `;
 
@@ -1224,6 +1418,10 @@ function openMissionPopup(m, fly = false) {
     const nowDone = state.completedIds.has(m.id);
     e.currentTarget.classList.toggle('done', nowDone);
     e.currentTarget.textContent = nowDone ? '✓ Completată' : 'Marchează completată';
+  });
+
+  el.querySelector('[data-action="copy-link"]').addEventListener('click', () => {
+    copyDeepLink('mission', m.id);
   });
 
   activePopup = new maplibregl.Popup({ offset: 14, closeOnClick: true })
@@ -1820,14 +2018,54 @@ function bindEvents() {
       return;
     }
     if (e.target.id === 'btn-reset-progress') {
-      if (state.completedIds.size === 0) return;
+      if (state.completedIds.size === 0 && Object.keys(state.completionCounts).length === 0) return;
       state.completedIds.clear();
+      state.completionCounts = {};
       saveState();
       refreshMarkersSource();
       renderMissionsTab();
       renderProgressTab();
       showToast('Progresul a fost resetat');
       return;
+    }
+    const pctCtrl = e.target.closest('.pct-ctrl-btn');
+    if (pctCtrl) {
+      const id = pctCtrl.dataset.pctId;
+      const item = COMPLETION_100_MAP.get(id);
+      if (!item) return;
+      const summary = compute100Summary();
+      const autoVal = getAuto100ItemCount(item, summary.byType, summary.doneStory, summary.doneSide);
+      const curVal = Object.prototype.hasOwnProperty.call(state.completionCounts, id)
+        ? Math.max(0, Math.min(item.target, Number(state.completionCounts[id]) || 0))
+        : Math.max(0, Math.min(item.target, autoVal));
+      let nextVal = curVal;
+      if (pctCtrl.dataset.pctMax) {
+        nextVal = curVal >= item.target ? 0 : item.target;
+      } else {
+        const delta = Number(pctCtrl.dataset.pctDelta) || 0;
+        nextVal = Math.max(0, Math.min(item.target, curVal + delta));
+      }
+      if (nextVal === autoVal) delete state.completionCounts[id];
+      else state.completionCounts[id] = nextVal;
+      saveState();
+      renderProgressTab();
+      return;
+    }
+    const pctRow = e.target.closest('[data-pct-row]');
+    if (pctRow && !e.target.closest('button')) {
+      const item = COMPLETION_100_MAP.get(pctRow.dataset.pctRow);
+      if (item && (item.autoTypes || item.autoCardSets)) {
+        const slugs = item.autoTypes || item.autoCardSets;
+        state.enabledTypes = new Set(slugs);
+        state.showEnterable = false;
+        state.showStoryMissions = false;
+        state.showSideMissions = false;
+        saveState();
+        applyMarkerFilters();
+        renderCategoriesTab();
+        showToast(`Filtrat pe hartă: ${item.name}`);
+        return;
+      }
     }
     if (e.target.id === 'btn-export-progress') {
       const text = JSON.stringify(serializeUserState(), null, 2);
@@ -2037,7 +2275,7 @@ async function init() {
           id: 'regions-line-county',
           type: 'line',
           source: 'regions-polygons',
-          filter: ['all', ['==', ['get', 'depth'], 1], ['==', ['get', 'hidden'], 0]],
+          filter: ['all', ['==', ['get', 'depth'], 1], ['==', ['get', 'hidden'], 0], ['==', ['get', 'anyChildHidden'], 0]],
           paint: {
             'line-color': 'rgba(255, 255, 255, 0.65)',
             'line-width': 1.8,
@@ -2071,7 +2309,7 @@ async function init() {
           id: 'regions-label-county',
           type: 'symbol',
           source: 'regions-labels',
-          filter: ['all', ['==', ['get', 'depth'], 1], ['==', ['get', 'hidden'], 0]],
+          filter: ['all', ['==', ['get', 'depth'], 1], ['==', ['get', 'hidden'], 0], ['==', ['get', 'allChildrenHidden'], 0]],
           maxzoom: 13.5,
           layout: {
             'text-field': ['get', 'title'],
