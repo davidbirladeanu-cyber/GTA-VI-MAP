@@ -783,6 +783,7 @@ html, body {
 
 .badge {
   display: inline-block;
+  flex-shrink: 0;
   padding: 1px 5px;
   border-radius: 4px;
   font-family: 'JetBrains Mono', monospace;
@@ -814,6 +815,14 @@ html, body {
   background: rgba(45, 212, 191, 0.14);
   color: var(--teal);
   border: 1px solid rgba(45, 212, 191, 0.32);
+}
+
+.badge-100 {
+  background: rgba(255, 30, 56, 0.22);
+  color: #ff2e46;
+  border: 1px solid rgba(255, 46, 70, 0.65);
+  box-shadow: 0 0 8px rgba(255, 30, 56, 0.28);
+  font-weight: 700;
 }
 
 /* Regions Tab */

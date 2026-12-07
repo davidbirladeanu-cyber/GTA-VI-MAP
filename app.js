@@ -777,6 +777,7 @@ function renderCategoriesTab() {
         <div class="parent-row">
           <span class="chevron">›</span>
           <span class="parent-title">Misiuni (Story & Side)</span>
+          <span class="badge badge-100">100%</span>
           <span class="parent-count">${missionData.total}</span>
           <button class="parent-toggle ${mToggleClass}" type="button" data-toggle-missions-all="1" title="Comută toate misiunile"></button>
         </div>
@@ -784,12 +785,14 @@ function renderCategoriesTab() {
           <div class="type-row ${state.showStoryMissions ? '' : 'disabled'}" data-mission-layer="story">
             <span class="mission-dot story">★</span>
             <span class="type-name">Story Missions</span>
+            <span class="badge badge-100">100%</span>
             <button class="isolate-btn" type="button" data-isolate-mission="story" title="Afișează doar Story Missions">Doar</button>
             <span class="type-count">${missionData.storyCount}</span>
           </div>
           <div class="type-row ${state.showSideMissions ? '' : 'disabled'}" data-mission-layer="side">
             <span class="mission-dot side">◆</span>
             <span class="type-name">Side Missions / Opționale</span>
+            <span class="badge badge-100">100%</span>
             <button class="isolate-btn" type="button" data-isolate-mission="side" title="Afișează doar Side Missions">Doar</button>
             <span class="type-count">${missionData.sideCount}</span>
           </div>
@@ -864,22 +867,26 @@ function renderCategoriesTab() {
       const enabledCount = children.filter(c => state.enabledTypes.has(c.slug)).length;
       const toggleClass = enabledCount === 0 ? '' : (enabledCount === children.length ? 'on' : 'partial');
       const isOpen = state.expandedParents.has(g.slug);
+      const groupHas100 = children.some(c => isType100Required(c.slug));
 
       html += `
         <div class="parent-group ${isOpen ? 'open' : ''}" data-parent="${g.slug}">
           <div class="parent-row">
             <span class="chevron">›</span>
             <span class="parent-title">${escapeHtml(g.name)}</span>
+            ${groupHas100 ? '<span class="badge badge-100">100%</span>' : ''}
             <span class="parent-count">${totalCount}</span>
             <button class="parent-toggle ${toggleClass}" type="button" data-toggle-group="${g.slug}" data-group-children="${children.map(c => c.slug).join(',')}" title="Comută categoria"></button>
           </div>
           <div class="children-list">
             ${children.map(c => {
               const active = state.enabledTypes.has(c.slug);
+              const req100 = isType100Required(c.slug);
               return `
                 <div class="type-row ${active ? '' : 'disabled'}" data-type="${c.slug}">
                   <span class="sprite-icon" style="${spriteStyle(c.iconKey, 20)}"></span>
                   <span class="type-name">${escapeHtml(c.name)}</span>
+                  ${req100 ? '<span class="badge badge-100">100%</span>' : ''}
                   <button class="isolate-btn" type="button" data-isolate="${c.slug}" title="Afișează doar această categorie">Doar</button>
                   <span class="type-count">${c.count}</span>
                 </div>
@@ -945,6 +952,7 @@ function renderMissionsTab() {
                 <div class="mission-body">
                   <div class="mission-title-line">
                     <span class="mission-title-text">${escapeHtml(m.title)}</span>
+                    ${isMission100Required(m) ? '<span class="badge badge-100">100%</span>' : ''}
                     ${m.optional ? '<span class="badge badge-opt">Optional</span>' : ''}
                     ${m.missable ? '<span class="badge badge-miss">Missable</span>' : ''}
                     ${m.pointOfNoReturn ? '<span class="badge badge-ponr">PONR</span>' : ''}
@@ -1077,6 +1085,20 @@ const COMPLETION_100_SECTIONS = [
 const COMPLETION_100_MAP = new Map(
   COMPLETION_100_SECTIONS.flatMap(sec => sec.items.map(item => [item.id, item]))
 );
+
+const REQUIRED_100_SLUGS = new Set(
+  COMPLETION_100_SECTIONS.flatMap(sec =>
+    sec.items.flatMap(item => [...(item.autoTypes || []), ...(item.autoCardSets || [])])
+  )
+);
+
+function isType100Required(slug) {
+  return REQUIRED_100_SLUGS.has(slug);
+}
+
+function isMission100Required(m) {
+  return Boolean(m && (m.kind === 'story' || m.kind === 'side' || m.optional));
+}
 
 function getAuto100ItemCount(item, byType, doneStory, doneSide) {
   if (item.autoKind === 'story') return doneStory;
@@ -1268,6 +1290,7 @@ function openMarkerPopup(marker, fly = false) {
   const t = typeBySlug.get(marker.t);
   const region = marker.r ? regionById.get(marker.r) : null;
   const isDone = state.completedIds.has(marker.id);
+  const req100 = isType100Required(marker.t);
 
   const el = document.createElement('div');
   el.innerHTML = `
@@ -1275,6 +1298,7 @@ function openMarkerPopup(marker, fly = false) {
       <span class="sprite-icon" style="${spriteStyle(marker.k, 22)}"></span>
       <h3 class="popup-title">${escapeHtml(marker.n)}</h3>
     </div>
+    ${req100 ? '<div class="popup-badges"><span class="badge badge-100">100%</span></div>' : ''}
     <div class="popup-meta">
       ${escapeHtml(t ? t.name : 'Locație')}${region ? ` · ${escapeHtml(region.title)}` : ''}
     </div>
@@ -1390,6 +1414,7 @@ function openMissionPopup(m, fly = false) {
     </div>
     <div class="popup-badges">
       <span class="badge ${m.kind === 'story' ? 'badge-ponr' : 'badge-opt'}" style="${m.kind === 'story' ? 'background:var(--amber-soft);color:var(--amber);border-color:rgba(251,191,36,0.35)' : ''}">${orderText}</span>
+      ${isMission100Required(m) ? '<span class="badge badge-100">100%</span>' : ''}
       ${m.optional ? '<span class="badge badge-opt">Optional</span>' : ''}
       ${m.missable ? '<span class="badge badge-miss">Missable</span>' : ''}
       ${m.pointOfNoReturn ? '<span class="badge badge-ponr">Point of No Return</span>' : ''}
@@ -1500,7 +1525,7 @@ function handleSearch(query) {
       <button class="search-item" type="button" data-open-mission="${m.id}">
         <span class="mission-dot ${dotClass}">${m.kind === 'story' ? '★' : '◆'}</span>
         <span class="search-item-meta">
-          <div class="search-item-title">${m.storyNumber ? `#${m.storyNumber} ` : ''}${escapeHtml(m.title)}</div>
+          <div class="search-item-title">${m.storyNumber ? `#${m.storyNumber} ` : ''}${escapeHtml(m.title)} ${isMission100Required(m) ? '<span class="badge badge-100">100%</span>' : ''}</div>
           <div class="search-item-sub">${escapeHtml(m.chapter)} · ${escapeHtml(m.place)}</div>
         </span>
       </button>
@@ -1538,7 +1563,7 @@ function handleSearch(query) {
       <button class="search-item" type="button" data-open-marker="${m.id}">
         <span class="sprite-icon" style="${spriteStyle(m.k, 20)}"></span>
         <span class="search-item-meta">
-          <div class="search-item-title">${escapeHtml(m.n)}</div>
+          <div class="search-item-title">${escapeHtml(m.n)} ${isType100Required(m.t) ? '<span class="badge badge-100">100%</span>' : ''}</div>
           <div class="search-item-sub">${escapeHtml(t ? t.name : '')}${r ? ` · ${escapeHtml(r.title)}` : ''}</div>
         </span>
       </button>
