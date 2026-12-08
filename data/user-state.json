@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": 1796765231199,
+  "updatedAt": 1796765235051,
   "completedIds": [
     "m_1_prologue",
     "m_2_gone-fishing",
@@ -71,7 +71,8 @@
     "1091529",
     "1089986",
     "m_20_clean-up-after-donnie",
-    "m_28_clock-out"
+    "m_28_clock-out",
+    "m_31_ring-the-bell"
   ],
   "completionCounts": {},
   "enabledTypes": null,
