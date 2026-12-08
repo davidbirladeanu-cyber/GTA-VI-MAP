@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": 1796765260323,
+  "updatedAt": 1796765265627,
   "completedIds": [
     "m_1_prologue",
     "m_2_gone-fishing",
@@ -74,7 +74,8 @@
     "m_28_clock-out",
     "m_31_ring-the-bell",
     "m_33_don-gone",
-    "m_32_swamped"
+    "m_32_swamped",
+    "m_35_recalibration"
   ],
   "completionCounts": {},
   "enabledTypes": null,
